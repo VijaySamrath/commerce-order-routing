@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Routing · Rules + ML</title>
+<meta name="description" content="Rule-augmented ML order routing: deterministic business rules decide who may ship, a calibrated late-risk model decides who should.">
+<style>
+  :root{
+    --bg:#0b0f17;--panel:#111827;--panel-2:#0f172a;--border:#1f2937;--text:#e5e7eb;--muted:#9ca3af;
+    --brand:#3b82f6;--brand-2:#60a5fa;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--radius:12px;
+    --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: light){
+    :root{--bg:#f8fafc;--panel:#ffffff;--panel-2:#f1f5f9;--border:#e2e8f0;--text:#0f172a;--muted:#64748b}
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  /* hide scrollbars, keep scrolling */
+  html{scrollbar-width:none;-ms-overflow-style:none}
+  html::-webkit-scrollbar,*::-webkit-scrollbar{display:none;width:0;height:0}
+  *{scrollbar-width:none}
+  body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
+  a{color:var(--brand-2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+  header{position:sticky;top:0;z-index:10;backdrop-filter:blur(10px);background:color-mix(in srgb,var(--bg) 80%,transparent);border-bottom:1px solid var(--border)}
+  nav{display:flex;align-items:center;justify-content:space-between;height:60px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.2px}
+  .logo i{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--brand),#8b5cf6);display:inline-block}
+  nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0;font-size:14px}
+  nav ul a{color:var(--muted)}
+  .pill{font-size:12px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 25%,transparent)}
+  .hero{padding:64px 0 32px}
+  .hero h1{font-size:clamp(28px,4vw,44px);line-height:1.1;margin:0 0 14px;letter-spacing:-.5px}
+  .hero p{color:var(--muted);font-size:17px;max-width:680px;margin:0 0 24px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap}
+  .btn{border:1px solid var(--border);background:var(--panel);color:var(--text);padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.primary:hover{background:var(--brand-2)}
+  .btn:disabled{opacity:.6;cursor:progress}
+  .grid{display:grid;gap:16px}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin:8px 0 40px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:18px}
+  .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  .stat .v{font-size:28px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums}
+  .stat .s{font-size:12px;color:var(--muted);margin-top:4px}
+  section{padding:24px 0;scroll-margin-top:72px}
+  h2{font-size:20px;margin:0 0 6px}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:14px}
+  .two{grid-template-columns:minmax(0,380px) minmax(0,1fr)}
+  @media (max-width:860px){.two{grid-template-columns:1fr}}
+  form .row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  input,select{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:var(--panel-2);color:var(--text);font:inherit;font-size:14px}
+  input:focus,select:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);outline-offset:1px;border-color:var(--brand)}
+  table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+  th,td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+  th{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+  tr.pick td{background:color-mix(in srgb,var(--brand) 12%,transparent);font-weight:600}
+  .tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600}
+  .tag.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+  .tag.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+  .tag.bad{background:color-mix(in srgb,var(--bad) 18%,transparent);color:var(--bad)}
+  .empty{color:var(--muted);font-size:14px;padding:28px;text-align:center;border:1px dashed var(--border);border-radius:var(--radius)}
+  .rules{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .steps{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .step .n{width:28px;height:28px;border-radius:8px;background:color-mix(in srgb,var(--brand) 18%,transparent);color:var(--brand-2);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;margin-bottom:10px}
+  .step h3{margin:0 0 6px;font-size:15px}
+  .step p{margin:0;color:var(--muted);font-size:14px}
+  pre{background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:14px;font-family:var(--mono);font-size:12.5px;overflow:auto;margin:0}
+  footer{border-top:1px solid var(--border);padding:28px 0 40px;color:var(--muted);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+  .err{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav>
+  <div class="logo"><i></i>Order Routing</div>
+  <ul>
+    <li><a href="#try">Try it</a></li>
+    <li><a href="#how">How it works</a></li>
+    <li><a href="/docs">API docs</a></li>
+    <li><a href="/healthz" target="_blank">Health</a></li>
+  </ul>
+  <span class="pill"><span class="dot" id="dot"></span><span id="status">checking…</span></span>
+</nav></div></header>
+
+<main class="wrap">
+  <section class="hero">
+    <h1>Rule-augmented ML order routing</h1>
+    <p>Deterministic business rules decide <strong>who may ship</strong>. A calibrated late-risk model decides <strong>who should</strong>. Every decision returns all scored candidates, so operations can see exactly why a warehouse and carrier were chosen.</p>
+    <div class="cta">
+      <a class="btn primary" href="#try">Route an order</a>
+      <a class="btn" href="/docs">OpenAPI docs</a>
+    </div>
+  </section>
+
+  <div class="grid stats" id="stats">
+    <div class="card stat"><div class="k">Holdout AUC</div><div class="v" data-m="holdout_auc">–</div><div class="s">ranking quality</div></div>
+    <div class="card stat"><div class="k">Brier score</div><div class="v" data-m="holdout_brier">–</div><div class="s">calibration, lower is better</div></div>
+    <div class="card stat"><div class="k">Training rows</div><div class="v" data-m="rows">–</div><div class="s">historical shipments</div></div>
+    <div class="card stat"><div class="k">Base late rate</div><div class="v" data-m="late_rate" data-pct="1">–</div><div class="s">under the old policy</div></div>
+  </div>
+
+  <section id="try">
+    <h2>Route an order</h2>
+    <p class="sub">Submit one order. Rules build the candidate set, the model scores P(late), and expected cost picks the winner.</p>
+    <div class="grid two">
+      <div class="card">
+        <form id="f">
+          <div class="row">
+            <div><label>Order ID</label><input name="order_id" value="ORD-000123" required></div>
+            <div><label>SKU</label><select name="sku" id="sku"></select></div>
+          </div>
+          <div class="row">
+            <div><label>Customer lat</label><input name="cust_lat" type="number" step="0.001" value="37.770" required></div>
+            <div><label>Customer lon</label><input name="cust_lon" type="number" step="0.001" value="-122.420" required></div>
+          </div>
+          <div class="row">
+            <div><label>Qty</label><input name="qty" type="number" min="1" max="100" value="1" required></div>
+            <div><label>Weight (kg)</label><input name="weight_kg" type="number" step="0.1" min="0.1" max="200" value="3.2" required></div>
+          </div>
+          <div class="row">
+            <div><label>Priority</label><select name="priority"><option>standard</option><option>express</option></select></div>
+            <div><label>Order hour (0–23)</label><input name="hour" type="number" min="0" max="23" value="12" required></div>
+          </div>
+          <div class="row">
+            <div><label>Day of week</label><select name="dow">
+              <option value="0">Mon</option><option value="1">Tue</option><option value="2">Wed</option><option value="3">Thu</option>
+              <option value="4">Fri</option><option value="5">Sat</option><option value="6" selected>Sun</option></select></div>
+            <div style="display:flex;align-items:flex-end"><button class="btn primary" type="submit" id="go" style="width:100%">Route</button></div>
+          </div>
+          <div class="err" id="err"></div>
+        </form>
+      </div>
+      <div class="card" id="out">
+        <div class="empty">No decision yet. Submit an order to see every candidate and the pick.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <p class="sub">Three layers. The model never overrides a rule and never picks directly.</p>
+    <div class="grid steps">
+      <div class="card step"><div class="n">1</div><h3>Rules gate</h3><p>Stock ≥ qty, hazmat never flies, small express orders go express. A candidate that breaks a rule is never scored.</p></div>
+      <div class="card step"><div class="n">2</div><h3>Model scores</h3><p>Gradient-boosted trees predict P(late) per (warehouse, carrier). Calibration is tracked with the Brier score because the probability is multiplied by money.</p></div>
+      <div class="card step"><div class="n">3</div><h3>Optimiser picks</h3><p><code>expected_cost = ship_cost + P(late) × late_penalty</code>. The penalty is a product-owned number, set by config, no retrain needed.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Call it from your service</h2>
+    <p class="sub">One POST. Validation errors return 422. If no warehouse may ship, 409.</p>
+    <pre>curl -s -X POST http://localhost:8000/v1/route \
+  -H 'content-type: application/json' \
+  -d '{"order_id":"ORD-1","cust_lat":37.77,"cust_lon":-122.42,"sku":"SKU-014",
+       "qty":1,"weight_kg":3.2,"priority":"standard","hour":12,"dow":6}'</pre>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>Order Routing demo · rules + XGBoost · FastAPI</span>
+  <span><a href="/docs">Swagger</a> · <a href="/redoc">ReDoc</a> · <a href="/openapi.json">OpenAPI JSON</a></span>
+</footer>
+
+<script>
+(async function init(){
+  try{
+    const h = await fetch('/healthz').then(r=>r.json());
+    document.getElementById('status').textContent = h.ok ? 'model loaded' : 'degraded';
+    const sel = document.getElementById('sku');
+    for(let i=0;i<h.skus;i++){const o=document.createElement('option');o.textContent=`SKU-${String(i).padStart(3,'0')}`;sel.appendChild(o)}
+    sel.value='SKU-014';
+  }catch(e){document.getElementById('status').textContent='offline';document.getElementById('dot').style.background='var(--bad)'}
+  try{
+    const m = await fetch('/v1/metrics').then(r=>r.json());
+    document.querySelectorAll('[data-m]').forEach(el=>{
+      const v=m[el.dataset.m]; if(v==null) return;
+      el.textContent = el.dataset.pct ? (v*100).toFixed(1)+'%' : (Number.isInteger(v)? v.toLocaleString() : v.toFixed(3));
+    });
+  }catch(e){}
+})();
+
+const riskTag = p => p<0.15?'ok':p<0.4?'warn':'bad';
+document.getElementById('f').addEventListener('submit', async ev=>{
+  ev.preventDefault();
+  const btn=document.getElementById('go'), err=document.getElementById('err'), out=document.getElementById('out');
+  btn.disabled=true; err.textContent='';
+  const fd=new FormData(ev.target), body={};
+  for(const [k,v] of fd.entries()) body[k]=['cust_lat','cust_lon','weight_kg'].includes(k)?parseFloat(v):['qty','hour','dow'].includes(k)?parseInt(v,10):v;
+  try{
+    const r=await fetch('/v1/route',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    const d=await r.json();
+    if(!r.ok){ err.textContent = typeof d.detail==='string'? d.detail : JSON.stringify(d.detail); out.innerHTML='<div class="empty">No feasible candidate.</div>'; return; }
+    const rows=d.candidates.map(c=>`<tr class="${c.warehouse===d.pick.warehouse&&c.carrier===d.pick.carrier?'pick':''}">
+      <td>${c.warehouse}</td><td>${c.carrier}</td><td>${c.dist_km.toLocaleString()}</td><td>${c.backlog}</td>
+      <td>$${c.ship_cost.toFixed(2)}</td><td><span class="tag ${riskTag(c.p_late)}">${(c.p_late*100).toFixed(1)}%</span></td><td>$${c.expected_cost.toFixed(2)}</td></tr>`).join('');
+    out.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <div><div class="k" style="font-size:12px;color:var(--muted)">PICK FOR ${d.order_id}</div>
+        <div style="font-size:20px;font-weight:700">${d.pick.warehouse} · ${d.pick.carrier}</div></div>
+        <div style="font-size:13px;color:var(--muted)">late penalty $${d.late_penalty.toFixed(0)}</div></div>
+      <div style="overflow:auto"><table><thead><tr><th>Warehouse</th><th>Carrier</th><th>Dist km</th><th>Backlog</th><th>Ship cost</th><th>P(late)</th><th>Expected</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="rules">${d.rules_applied.map(r=>`<span class="pill">${r}</span>`).join('')}</div>`;
+  }catch(e){ err.textContent='Request failed: '+e.message; }
+  finally{ btn.disabled=false; }
+});
+</script>
+</body>
+</html>

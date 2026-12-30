@@ -1,0 +1,16 @@
+services:
+  router:
+    build: .
+    image: order-routing-demo
+    container_name: order-routing-demo
+    ports:
+      - "8000:8000"
+    environment:
+      LATE_PENALTY_STANDARD: "25"
+      LATE_PENALTY_EXPRESS: "60"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8000/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
